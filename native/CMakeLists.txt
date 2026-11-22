@@ -47,8 +47,12 @@ set(SV_ELAB_FRONTEND_SOURCES
   "${SV_ELAB_DIR}/src/variables.cc"
 )
 
-# One static library with our sources and slang's objects
-add_library(grounding_sv STATIC
+# One shared library with our sources and slang's objects. It is shared (not
+# static) on purpose: Lean links with its bundled libc++ and glibc, while this is
+# built by the host C++ compiler. As a shared library it carries its own C++
+# runtime dependency, which the system loader resolves. The Lean symbols it uses
+# are resolved when it is loaded into the Lean process or executable.
+add_library(grounding_sv SHARED
   ${SV_ELAB_FRONTEND_SOURCES}
   "${CMAKE_CURRENT_SOURCE_DIR}/backend_builder.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/driver.cpp"
@@ -67,6 +71,10 @@ target_compile_definitions(grounding_sv PRIVATE
   SLANG_MUX_LOWERING
   SLANG_NO_YOSYS
 )
+
+if(APPLE)
+  target_link_options(grounding_sv PRIVATE -undefined dynamic_lookup)
+endif()
 
 # Warnings for our own sources (not the vendored frontend).
 set_source_files_properties(

@@ -26,33 +26,35 @@ def nativeInputs (pkg : NPackage __name__) : FetchM (Job Unit) := do
   let frontend ← inputDir (pkg.dir / "third_party" / "sv-elab" / "src") (text := true) isSrc
   return ours.mix frontend
 
-target groundingNative (pkg : NPackage __name__) : FilePath := do
+target groundingNative (pkg : NPackage __name__) : Dynlib := do
   let inputs ← nativeInputs pkg
   let buildDir := nativeBuildDir pkg
-  let lib := buildDir / nameToStaticLib "grounding_sv"
+  let lib := pkg.sharedLibDir / nameToSharedLib "grounding_sv"
   let leanInclude ← getLeanIncludeDir
   inputs.mapM fun _ => do
     addPureTrace (cmakeBuildType pkg.buildType) "cmakeBuildType"
     buildFileUnlessUpToDate' lib do
       IO.FS.createDirAll buildDir
+      IO.FS.createDirAll pkg.sharedLibDir
       let jobs := (← IO.getEnv "GROUNDING_NATIVE_JOBS").getD "2"
       proc {
         cmd := "cmake"
         args := #["-S", (pkg.dir / "native").toString, "-B", buildDir.toString,
                   s!"-DCMAKE_BUILD_TYPE={cmakeBuildType pkg.buildType}",
-                  s!"-DLEAN_INCLUDE_DIR={leanInclude}"]
+                  s!"-DLEAN_INCLUDE_DIR={leanInclude}",
+                  s!"-DCMAKE_LIBRARY_OUTPUT_DIRECTORY={pkg.sharedLibDir}"]
       }
       proc {
         cmd := "cmake"
         args := #["--build", buildDir.toString, "--target", "grounding_sv", "-j", jobs]
       }
-    return lib
+    return {name := "grounding_sv", path := lib}
 
 @[default_target]
 lean_lib Grounding where
   roots := #[`Grounding]
   needs := #[`@/groundingNative]
-  moreLinkObjs := #[`@/groundingNative]
+  moreLinkLibs := #[`@/groundingNative]
 
 @[default_target]
 lean_lib Examples where
